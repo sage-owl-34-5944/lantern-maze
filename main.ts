@@ -9,7 +9,7 @@
 // /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
@@ -28,6 +28,24 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
+// Fail fast when the game entry point is missing instead of handing in
+// a game that cannot open: a broken copy is worse than no copy.
+const entry = join(here, 'game', 'index.html');
+if (!existsSync(entry)) {
+  console.error(`Lantern Maze: game/index.html is missing at ${entry}`);
+  process.exit(1);
+}
+
+// Count the files under a directory, subdirectories included, so the
+// run log can say what the hand-in actually holds.
+function countFiles(dir: string): number {
+  let n = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    n += e.isDirectory() ? countFiles(join(dir, e.name)) : 1;
+  }
+  return n;
+}
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
@@ -38,7 +56,9 @@ if (existsSync(join(here, 'screenshots'))) {
 try {
   const dossier = buildDossier(out, caps);
   writeFileSync(join(out, 'dossier.json'), dossier);
-  console.log(`Lantern Maze: dossier written (${dossier.length} bytes) to ${out}`);
+  const gameFiles = countFiles(join(out, 'game'));
+  const shots = readdirSync(join(out, 'screenshots')).length;
+  console.log(`Lantern Maze: dossier written (${dossier.length} bytes) to ${out} (${gameFiles} game files, ${shots} screenshots)`);
 } catch (err) {
   if (err instanceof DossierError) {
     // buildDossier stops at its first refusal; its message names the
